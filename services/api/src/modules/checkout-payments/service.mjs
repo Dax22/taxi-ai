@@ -38,7 +38,7 @@ export function createCheckoutPaymentsService({ repository, getAccount, contextF
     let url = null,error = null;
     try {
       const result = await provider.initialize({email:user.email,amountKobo:payment.amountKobo,reference:payment.reference,
-        ...(wallet ? {wallet} : {})});
+        paymentPreference:user.paymentPreference ?? 'later', ...(wallet ? {wallet} : {})});
       check(result?.reference === payment.reference,'PAYMENT_VERIFICATION_FAILED','The checkout reference could not be verified.');
       url = checkoutUrl(result.checkoutUrl);
     } catch { error = 'initialization_unavailable'; }

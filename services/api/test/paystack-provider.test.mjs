@@ -19,11 +19,15 @@ test('explicit Apple Pay uses the hosted wallet channel and fallback methods onl
   };
   await assert.rejects(createPaystackProvider({ config, fetchImpl }).initialize(details), {code:'INVALID_PAYMENT'});
   const provider = createPaystackProvider({ config: walletConfig, fetchImpl });
-  await provider.initialize(details);
+  await provider.initialize({ ...details, paymentPreference: 'bank' });
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].channels, ['apple_pay', 'card', 'bank_transfer']);
   assert.equal(calls[0].amount, 450000);
   assert.equal(calls[0].reference, details.reference);
+  for (const paymentPreference of ['card', 'bank', 'later']) {
+    await provider.initialize({ ...details, wallet: undefined, paymentPreference });
+  }
+  assert.deepEqual(calls.slice(1).map(call => call.channels), [['card'], ['bank', 'bank_transfer'], undefined]);
 });
 
 test('configuration is off by default, live mode needs two explicit gates, and paused verification keeps its key mode', async () => {

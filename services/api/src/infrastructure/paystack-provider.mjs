@@ -38,13 +38,15 @@ export function createPaystackProvider({ config, fetchImpl = fetch, timeoutMs = 
     } catch { throw unavailable(); }
     finally { active--; }
   }
-  async function initialize({ email, amountKobo, reference, wallet }) {
+  async function initialize({ email, amountKobo, reference, wallet, paymentPreference = 'later' }) {
     check(enabled, 'PAYMENTS_DISABLED', 'New Paystack checkouts are disabled.');
     check(typeof email === 'string' && email.length <= 254 && Number.isSafeInteger(amountKobo) && amountKobo > 0 && REFERENCE.test(reference),
       'INVALID_PAYMENT', 'The payment details are invalid.');
+    check(['card', 'bank', 'later'].includes(paymentPreference), 'INVALID_PAYMENT', 'Invalid payment preference.');
     check(wallet === undefined || (wallet === 'apple_pay' && config.applePayEnabled === true),
       'INVALID_PAYMENT', 'This wallet is unavailable for checkout.');
-    const channels = wallet === 'apple_pay' ? ['apple_pay', 'card', 'bank_transfer'] : undefined;
+    const preferredChannels = { card: ['card'], bank: ['bank', 'bank_transfer'] };
+    const channels = wallet === 'apple_pay' ? ['apple_pay', 'card', 'bank_transfer'] : preferredChannels[paymentPreference];
     const data = await request('/transaction/initialize', 'POST', { email, amount: amountKobo, currency: 'NGN', reference,
       callback_url: config.callbackUrl, ...(channels ? { channels } : {}) });
     let checkout;
