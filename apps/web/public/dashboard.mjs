@@ -77,7 +77,7 @@ const paymentsView = createPaymentsView({ onStart: (payment) => payments.start(p
   }, onPrint: () => { document.body.classList.add('print-receipt'); window.print(); },
 });
 const checkoutView = createCheckoutPaymentView($('checkout-payment-panel'), {
-  onStart: (version) => void checkout.start(version).then(() => page.poll()),
+  onStart: (version, wallet) => void checkout.start(version, wallet).then(() => page.poll()),
   onRefresh: (version) => void checkout.refresh(version).then(() => page.poll()),
   onRetry: () => void checkout.retry().then(() => page.poll()), onReload: () => void checkout.poll(),
 });

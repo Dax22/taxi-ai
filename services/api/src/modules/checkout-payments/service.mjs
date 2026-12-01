@@ -29,15 +29,16 @@ export function createCheckoutPaymentsService({ repository, getAccount, contextF
   async function response(userId,kind,targetId,replayed,reauthenticate) {
     const {user,context,payment} = await current(userId,kind,targetId,reauthenticate), isPayer = context.customerId === user.id;
     const active = enabled && supported(context);
-    return { settings:{...settings,enabled:Boolean(active)},payment:await view(payment,isPayer),isPayer,
+    return { settings:{...settings,enabled:Boolean(active), ...(active && provider.applePayEnabled ? {applePayEnabled:true} : {})},payment:await view(payment,isPayer),isPayer,
       canStart:Boolean(active && isPayer && context.eligible && (!context.expiresAt || context.expiresAt > clock()) && !payment),
       ...(replayed === undefined ? {} : {replayed}) };
   }
   const get = (userId,kind,targetId) => response(userId,kind,targetId);
-  async function initialize(payment,user,leaseToken) {
+  async function initialize(payment,user,leaseToken,wallet) {
     let url = null,error = null;
     try {
-      const result = await provider.initialize({email:user.email,amountKobo:payment.amountKobo,reference:payment.reference});
+      const result = await provider.initialize({email:user.email,amountKobo:payment.amountKobo,reference:payment.reference,
+        ...(wallet ? {wallet} : {})});
       check(result?.reference === payment.reference,'PAYMENT_VERIFICATION_FAILED','The checkout reference could not be verified.');
       url = checkoutUrl(result.checkoutUrl);
     } catch { error = 'initialization_unavailable'; }
@@ -47,9 +48,14 @@ export function createCheckoutPaymentsService({ repository, getAccount, contextF
   }
   async function command({userId,kind,targetId,action,key,data,reauthenticate}) {
     target(kind,targetId); check(['start','refresh'].includes(action),'NOT_FOUND','Payment action not found.');
-    fields(data,['expectedVersion']); check(Number.isSafeInteger(data.expectedVersion) && data.expectedVersion >= 0,'INVALID_VERSION','A payment version is required.');
+    fields(data,action === 'start' ? ['expectedVersion','wallet'] : ['expectedVersion'],['expectedVersion']);
+    check(Number.isSafeInteger(data.expectedVersion) && data.expectedVersion >= 0,'INVALID_VERSION','A payment version is required.');
+    const wallet = data.wallet;
+    check(wallet === undefined || wallet === 'apple_pay','INVALID_INPUT','Choose a supported checkout method.');
     check(typeof key === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(key),'INVALID_IDEMPOTENCY_KEY','A unique request key is required.');
-    const fingerprint = tokens.digest(JSON.stringify([kind,targetId,action,data.expectedVersion]));
+    const identity = [kind,targetId,action,data.expectedVersion];
+    if (wallet) identity.push(wallet);
+    const fingerprint = tokens.digest(JSON.stringify(identity));
     const reservation = await unitOfWork(async () => {
       const {user,context,payment:existing} = await current(userId,kind,targetId,reauthenticate);
       check(context.customerId === user.id,'FORBIDDEN','Only the booking account can manage this payment.');
@@ -57,6 +63,10 @@ export function createCheckoutPaymentsService({ repository, getAccount, contextF
       if (previous) { check(previous.fingerprint === fingerprint,'KEY_REUSED','This key belongs to another payment action.'); return {replayed:true}; }
       check(existing || enabled && supported(context),'FORBIDDEN','Paystack test checkout is unavailable for this booking.');
       check((existing?.version ?? 0) === data.expectedVersion,'STALE_VERSION','This payment changed. Refresh before trying again.');
+      if (wallet) {
+        check(!existing,'PAYMENT_NOT_READY','A checkout already exists for this booking.');
+        check(provider.applePayEnabled === true,'PAYMENT_NOT_READY','Apple Pay checkout is unavailable.');
+      }
       let payment = existing, initializeToken = null;
       if (!payment) {
         check(action === 'start','PAYMENT_NOT_READY','Start a test checkout first.');
@@ -74,7 +84,7 @@ export function createCheckoutPaymentsService({ repository, getAccount, contextF
       return {payment,user,initializeToken,replayed:false};
     });
     if (!reservation.replayed) {
-      if (reservation.initializeToken) await initialize(reservation.payment,reservation.user,reservation.initializeToken);
+      if (reservation.initializeToken) await initialize(reservation.payment,reservation.user,reservation.initializeToken,wallet);
       else if (action === 'refresh') await reconcile(reservation.payment.id,true);
     }
     return response(userId,kind,targetId,reservation.replayed,reauthenticate);

@@ -44,7 +44,7 @@ const trackingView = createFoodTrackingView({ onStart: () => void tracking.start
 const tracking = createFoodTracking({ transport, device: createGeolocation(), view: trackingView,
   serverNow: () => serverTime.at + performance.now() - serverTime.received });
 const checkoutPaymentView = createCheckoutPaymentView(document.getElementById('food-checkout-payment'), {
-  onStart: (version) => void checkoutPayment.start(version).then(() => controller.refresh({ quiet: true })),
+  onStart: (version, wallet) => void checkoutPayment.start(version, wallet).then(() => controller.refresh({ quiet: true })),
   onRefresh: (version) => void checkoutPayment.refresh(version).then(() => controller.refresh({ quiet: true })),
   onRetry: () => void checkoutPayment.retry().then(() => controller.refresh({ quiet: true })), onReload: () => void checkoutPayment.poll(),
 });

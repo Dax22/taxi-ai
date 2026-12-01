@@ -1,10 +1,34 @@
-# Paystack test checkout
+# Paystack hosted checkout
 
-This integration uses Paystack's hosted **test** checkout for rides, courier and
-food orders. No live money moves. Live keys and live-mode verification results
-are rejected. Existing local payment simulations remain separate.
+## Apple Pay on the website and mobile apps
 
-## Setup in VS Code
+Customers can choose **Prepare Apple Pay checkout** for an online ride, courier delivery or food order.
+Taxi Ai creates one NGN transaction for the saved amount. Paystack hosts the payment sheet and
+decides whether the customer’s device and Wallet card qualify. The iOS app opens the hosted
+checkout in the system browser. Use Safari for Apple Pay. Card and bank transfer are available
+as alternatives when supported by the merchant.
+
+On Android, **Prepare checkout for an iPhone** creates the same transaction. Select **Share
+iPhone checkout link**, open it in Safari on the iPhone and sign in with the booking account.
+The website also offers **Copy iPhone checkout link**. The shared link contains the booking
+identifier in a fragment. The receiving page authenticates the payer, retrieves the open
+checkout and rechecks it before opening Paystack. Customers can use **Check payment** on the
+original device. The server verifies the provider result before fulfilling the booking.
+
+For a Nigerian merchant, enable international payments and Apple Pay on the Paystack dashboard
+and accept Apple's merchant terms. In the corresponding Taxi Ai environment, set
+`TAXI_AI_PAYSTACK_APPLE_PAY_ENABLED=true` alongside the existing Paystack checkout settings.
+Use `paystack_test` with a server-side test key for integration. For production, use
+`TAXI_AI_PAYMENT_PROVIDER=paystack_live`, `TAXI_AI_PAYSTACK_LIVE_ENABLED=true` and the
+merchant’s live key from the deployment secret store. The integration uses Paystack's
+hosted domain. Register and verify the Taxi Ai domain if checkout is later embedded on it.
+Check one eligible Wallet device, Android-to-iPhone continuation and an ordinary Android
+checkout before releasing the mobile builds.
+
+Paystack [merchant activation](https://support.paystack.com/en/articles/2132418) ·
+[hosted Apple Pay checkout](https://paystack.com/docs/v2/payments/channels/apple-pay).
+
+## Set up test checkout in VS Code
 
 1. Create or open your Paystack account and select test mode in its dashboard.
 2. Open the project's untracked `.env` file. Copy `.env.example` if necessary,
@@ -65,7 +89,7 @@ The server owns NGN integer-kobo totals. Riders pay the immutable confirmed fare
 food uses immutable order totals summed across the checkout. Client-supplied
 amounts and arbitrary return URLs are not accepted. Payment notifications are
 HMAC-SHA512 authenticated using the original request bytes. The server also
-verifies reference, amount, currency and `domain=test` with Paystack before
+verifies reference, amount, currency and the expected provider domain (`test` or `live`) with Paystack before
 fulfillment. A redirect or a client success message cannot mark an order paid.
 
 One durable reference is reserved before initialization. Concurrent commands and
@@ -84,24 +108,24 @@ that a refund has been issued.
 To pause **new** Paystack bookings, set `TAXI_AI_PAYMENT_PROVIDER=off` while
 retaining `PAYSTACK_SECRET_KEY`. Existing references can still reconcile. Existing
 Paystack bookings keep their payment requirements; older simulator bookings keep
-their original flow. Removing the test key also stops provider verification.
+their original flow. Removing the matching server key also stops provider verification.
 
 If a paid kitchen order is cancelled, its own refundable amount is recorded once
 for manual review; unaffected paid siblings may continue. If an unpaid group is
 cancelled, expires, or loses an available kitchen before settlement, the group
 closes and any late successful payment requires refund review.
 
-## Scope before live launch
+## Settlement and operations
 
-Implemented: test collection, signed webhook, durable reconciliation, exact
+Hosted collection includes a signed webhook, durable reconciliation, exact
 receipts, duplicate protection, account ownership, ride start and food fulfillment
 gates, reservation expiry, and recorded full/partial refund-review amounts.
 
-Not implemented: live collections, automatic refunds, driver/vendor bank payouts,
+The separate operations work includes automatic refunds, driver/vendor bank payouts,
 commission/processor-fee ledger, seller subaccounts, settlement reconciliation,
 saved-card consent/charging, disputes/chargebacks or live finance reporting. The
 existing earnings/admin finance screens still report only simulator history;
-Paystack test receipts appear on the customer payment panel. Do not describe
+Verified Paystack receipts appear on the customer payment panel. Do not describe
 those simulator totals as Paystack earnings or withdrawable balances.
 
 Complete these capabilities and Paystack business/settlement onboarding before

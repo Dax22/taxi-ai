@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Continue checkout · Taxi Ai</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/eats.css">
+</head>
+<body class="eats-page">
+  <main class="food-shell"><section class="food-card">
+    <h1>Continue your Taxi Ai checkout</h1>
+    <p id="status" role="status">Checking your payment…</p>
+    <p id="amount" class="checkout-payment-total"></p>
+    <div class="food-actions">
+      <button type="button" id="open" class="button button-primary" hidden>Open Paystack checkout</button>
+      <a id="sign-in" href="/app" target="_blank" rel="noopener noreferrer" class="button button-primary" hidden>Sign in to Taxi Ai</a>
+      <button type="button" id="check" class="button button-outline">Check again</button>
+    </div>
+  </section></main>
+  <script type="module" src="/continue-checkout.mjs"></script>
+</body>
+</html>

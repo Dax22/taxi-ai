@@ -71,14 +71,15 @@ export function createCheckoutPayments({ client, view, makeKey = () => crypto.ra
     }
     return succeeded;
   }
-  function command(action, displayedVersion) {
+  function command(action, displayedVersion, wallet) {
     if (!state.target || !state.loaded || state.busy || state.loading || state.uncertain || !state.isPayer
+      || (wallet !== undefined && (action !== 'start' || wallet !== 'apple_pay' || !state.settings?.applePayEnabled))
       || displayedVersion !== (state.payment?.version ?? 0) || (action === 'start' ? !state.canStart || state.payment : !state.payment)) return Promise.resolve(false);
     return execute({ targetKey: keyOf(state.target), path: `/api/checkout-payments/${state.target.kind}/${state.target.targetId}/${action}`,
-      data: { expectedVersion: displayedVersion }, key: makeKey(), inFlight: false });
+      data: { expectedVersion: displayedVersion, ...(wallet ? {wallet} : {}) }, key: makeKey(), inFlight: false });
   }
   return Object.freeze({ context, reset, poll, snapshot: () => ({ ...state }),
-    start: (version) => command('start', version), refresh: (version) => command('refresh', version),
+    start: (version, wallet) => command('start', version, wallet), refresh: (version) => command('refresh', version),
     retry() { const saved = pending.get(keyOf(state.target)); return saved ? execute(saved) : Promise.resolve(false); },
   });
 }

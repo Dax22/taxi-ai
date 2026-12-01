@@ -2,10 +2,10 @@ import { safeCheckoutUrl } from '../../../../packages/shared/src/checkout-paymen
 import type { CheckoutPaymentDetail, CheckoutPaymentKind } from '../../../../packages/shared/src/checkout-payments.mjs';
 
 type Action = 'start' | 'refresh';
-type Command = { action: Action; expectedVersion: number; key: string };
+type Command = { action: Action; expectedVersion: number; key: string; wallet?: 'apple_pay' };
 interface Api {
   checkoutPayment(kind: CheckoutPaymentKind, targetId: string): Promise<CheckoutPaymentDetail>;
-  checkoutPaymentCommand(kind: CheckoutPaymentKind, targetId: string, action: Action, expectedVersion: number, key: string): Promise<CheckoutPaymentDetail>;
+  checkoutPaymentCommand(kind: CheckoutPaymentKind, targetId: string, action: Action, expectedVersion: number, key: string, wallet?: 'apple_pay'): Promise<CheckoutPaymentDetail>;
 }
 export interface CheckoutState {
   detail: CheckoutPaymentDetail | null; loading: boolean; busy: boolean; stale: boolean; uncertain: boolean;
@@ -78,11 +78,12 @@ export class CheckoutPaymentController {
   }
   markCheckoutOpened() { if (this.checkoutUrl()) this.patch({ returned: true }); }
   reportError(error: unknown) { if (this.active && !this.disposed) this.patch({ error: message(error) }); }
-  async act(action: Action) {
+  async act(action: Action, wallet?: 'apple_pay') {
     const detail = this.state.detail;
     if (!this.active || this.disposed || this.running || this.reading || this.pending || this.state.stale || !detail?.isPayer) return;
     if (action === 'start' ? !detail.canStart : !detail.payment) return;
-    this.pending = { action, expectedVersion: detail.payment?.version ?? 0, key: this.key() };
+    if (wallet && (action !== 'start' || !detail.settings.applePayEnabled)) return;
+    this.pending = { action, expectedVersion: detail.payment?.version ?? 0, key: this.key(), wallet };
     await this.run();
   }
   async retry() { if (this.active && !this.disposed && this.pending && !this.running && !this.reading) await this.run(); }
@@ -93,7 +94,8 @@ export class CheckoutPaymentController {
     let reload = false;
     this.running = true; this.patch({ busy: true, error: '' });
     try {
-      const detail = await this.api.checkoutPaymentCommand(this.kind, this.targetId, command.action, command.expectedVersion, command.key);
+      const walletArgs: [] | ['apple_pay'] = command.wallet ? [command.wallet] : [];
+      const detail = await this.api.checkoutPaymentCommand(this.kind, this.targetId, command.action, command.expectedVersion, command.key, ...walletArgs);
       if (!this.active || this.disposed || epoch !== this.generation) return;
       this.pending = null;
       this.patch({ detail, stale: false, uncertain: false, returned: command.action === 'refresh' ? false : this.state.returned });
@@ -103,7 +105,7 @@ export class CheckoutPaymentController {
       if (typeof status === 'number' && status >= 400 && status < 500) {
         this.pending = null; reload = true;
         this.patch({ detail: null, stale: true, uncertain: false, error: message(error) });
-      } else this.patch({ detail: null, stale: true, uncertain: true, error: 'Confirmation was interrupted. Retry the same test payment action to check its result.' });
+      } else this.patch({ detail: null, stale: true, uncertain: true, error: 'Confirmation was interrupted. Retry the same payment action to check its result.' });
     } finally {
       this.running = false;
       if (this.active && !this.disposed) this.patch({ busy: false });

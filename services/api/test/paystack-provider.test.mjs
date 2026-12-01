@@ -8,6 +8,24 @@ const secretKey = 'sk_test_' + 'a'.repeat(40);
 const config = createPaystackConfig({ TAXI_AI_PAYMENT_PROVIDER: 'paystack_test', PAYSTACK_SECRET_KEY: secretKey }, { mode: 'local', port: 3003 });
 const json = data => new Response(JSON.stringify({ status: true, data }), { headers: { 'Content-Type': 'application/json' } });
 
+test('explicit Apple Pay uses the hosted wallet channel and fallback methods only when configured', async () => {
+  const walletConfig = createPaystackConfig({ TAXI_AI_PAYMENT_PROVIDER: 'paystack_test', PAYSTACK_SECRET_KEY: secretKey,
+    TAXI_AI_PAYSTACK_APPLE_PAY_ENABLED: 'true' });
+  const details = { email: 'payer@example.test', amountKobo: 450000, reference: 'TA-TEST-booking', wallet: 'apple_pay' };
+  const calls = [];
+  const fetchImpl = async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    return json({ reference: details.reference, authorization_url: 'https://checkout.paystack.com/test-wallet' });
+  };
+  await assert.rejects(createPaystackProvider({ config, fetchImpl }).initialize(details), {code:'INVALID_PAYMENT'});
+  const provider = createPaystackProvider({ config: walletConfig, fetchImpl });
+  await provider.initialize(details);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].channels, ['apple_pay', 'card', 'bank_transfer']);
+  assert.equal(calls[0].amount, 450000);
+  assert.equal(calls[0].reference, details.reference);
+});
+
 test('configuration is off by default, live mode needs two explicit gates, and paused verification keeps its key mode', async () => {
   assert.equal(createPaystackConfig({}).enabled, false);
   assert.equal(config.callbackUrl, 'http://localhost:3003/payment-return');

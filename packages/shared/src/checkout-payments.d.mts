@@ -9,8 +9,10 @@ export interface CheckoutPayment {
 }
 export interface CheckoutPaymentDetail {
   settings: { provider: 'paystack'; mode: CheckoutProviderMode; enabled: boolean; walletStrategy: 'paystack_hosted';
-    walletCandidates: ['apple_pay','google_pay']; walletAvailability: 'provider_device_eligibility' };
+    walletCandidates: ['apple_pay','google_pay']; walletAvailability: 'provider_device_eligibility'; applePayEnabled?: boolean };
   payment: CheckoutPayment | null; canStart: boolean; isPayer: boolean; replayed?: boolean;
 }
 export function safeCheckoutUrl(value: unknown): string | null;
+export function checkoutContinuationPath(kind: CheckoutPaymentKind, targetId: string): string | null;
+export function readCheckoutContinuation(hash: unknown): { kind: CheckoutPaymentKind; targetId: string } | null;
 export function readCheckoutPaymentResponse(value: unknown, expected: { kind: CheckoutPaymentKind; targetId: string }): CheckoutPaymentDetail;
