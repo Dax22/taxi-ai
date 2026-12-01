@@ -10,6 +10,11 @@ const viewSource = (await readFile(new URL('../public/dashboard/checkout-payment
   .replace("'./dom.mjs'", JSON.stringify(new URL('../public/dashboard/dom.mjs', import.meta.url).href))
   .replace("'/shared/payments.mjs'", JSON.stringify(shared('payments'))).replace("'/shared/checkout-payments.mjs'", JSON.stringify(shared('checkout-payments')));
 const { createCheckoutPaymentView } = await import(uri(viewSource));
+const continuationSource = (await readFile(new URL('../public/continue-checkout.mjs', import.meta.url), 'utf8'))
+  .replace("'./dashboard/api-client.mjs'", JSON.stringify(new URL('../public/dashboard/api-client.mjs', import.meta.url).href))
+  .replace("'/shared/payments.mjs'", JSON.stringify(shared('payments')))
+  .replace("'/shared/checkout-payments.mjs'", JSON.stringify(shared('checkout-payments')));
+const { createCheckoutContinuation } = await import(uri(continuationSource));
 const uuid = (n) => `00000000-0000-4000-a000-${String(n).padStart(12, '0')}`;
 const user = { id: uuid(1), role: 'customer' }, target = { kind: 'food', targetId: uuid(2), title: 'Food checkout', grouped: true };
 const settings = { provider: 'paystack', mode: 'test', enabled: true, walletStrategy: 'paystack_hosted', walletCandidates: ['apple_pay','google_pay'], walletAvailability: 'provider_device_eligibility' };
@@ -112,6 +117,38 @@ function viewFixture(t) {
   return { root, view, actions, node: (text) => all(root).find((node) => node.textContent === text), all: () => all(root) };
 }
 const state = { user, target, ...saved(pending), busy: false, loaded: true, loading: false, uncertain: false, error: '' };
+
+test('checkout option follows merchant availability and clears the iPhone link when the booking closes', (t) => {
+  const f = viewFixture(t);
+  f.view.render({...state,...absent}); assert.equal(f.node('Prepare Apple Pay checkout').hidden,true);
+  const enabled = {...settings,applePayEnabled:true};
+  f.view.render({...state,...absent,settings:enabled});
+  f.node('Prepare Apple Pay checkout').handlers.click();
+  assert.deepEqual(f.actions,[['Start',0,'apple_pay']]);
+  f.view.render({...state,settings:enabled}); assert.equal(f.node('Copy iPhone checkout link').hidden,false);
+  f.view.render({...state,settings:enabled,payment:paid}); assert.equal(f.node('Copy iPhone checkout link').hidden,true);
+});
+
+test('another device reauthenticates the payer and opens only their current pending checkout', async () => {
+  let response = saved(pending), hash = `#food/${target.targetId}`, state, reads = 0;
+  const redirects = [];
+  const c = createCheckoutContinuation({hash:() => hash, render:value => {state = value;}, navigate:url => redirects.push(url),
+    client:{request:async path => {reads++; assert.equal(path,`/api/checkout-payments/food/${target.targetId}`); return response;}}});
+  await c.check(); assert.equal(state.ready,true); assert.deepEqual(redirects,[]);
+  await c.check(true); assert.deepEqual(redirects,[pending.checkoutUrl]); assert.equal(reads,2);
+  response = saved({...pending,checkoutUrl:null,reference:null},{isPayer:false});
+  await c.check(true); assert.equal(state.signIn,true); assert.equal(redirects.length,1);
+  response = saved(paid); await c.check(true); assert.match(state.message,/already confirmed/); assert.equal(redirects.length,1);
+  hash = '#food/not-a-booking'; await c.check(true); assert.equal(reads,4);
+});
+
+test('a backgrounded continuation ignores a late authenticated checkout response', async () => {
+  let state; const request = deferred(), redirects = [];
+  const c = createCheckoutContinuation({client:{request:() => request.promise},hash:() => `#food/${target.targetId}`,
+    render:value => {state=value;},navigate:url=>redirects.push(url)});
+  const checking=c.check(true); c.clear(); request.resolve(saved(pending)); await checking;
+  assert.deepEqual(redirects,[]); assert.equal(state.ready,undefined);
+});
 
 test('payment UI shows server amount, explicit protected new-tab checkout, combined-order guidance and server-only verification', (t) => {
   const f = viewFixture(t); f.view.render(state);

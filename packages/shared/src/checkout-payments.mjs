@@ -16,6 +16,18 @@ export function safeCheckoutUrl(value) {
   } catch { return null; }
 }
 
+// The fragment identifies the booking. The receiving browser must authenticate as its payer.
+export function checkoutContinuationPath(kind, targetId) {
+  return ['ride', 'food'].includes(kind) && uuid(targetId) ? `/continue-checkout#${kind}/${targetId}` : null;
+}
+
+export function readCheckoutContinuation(hash) {
+  if (typeof hash !== 'string' || !hash.startsWith('#')) return null;
+  const parts = hash.slice(1).split('/');
+  if (parts.length !== 2 || !checkoutContinuationPath(parts[0], parts[1])) return null;
+  return { kind: parts[0], targetId: parts[1] };
+}
+
 export function readCheckoutPaymentResponse(value, expected) {
   check(object(value) && object(value.settings));
   const { settings, payment: p, canStart, isPayer } = value;
@@ -25,6 +37,7 @@ export function readCheckoutPaymentResponse(value, expected) {
     && settings.walletCandidates[0] === 'apple_pay' && settings.walletCandidates[1] === 'google_pay'
     && settings.walletAvailability === 'provider_device_eligibility');
   check(typeof canStart === 'boolean' && typeof isPayer === 'boolean' && (!canStart || settings.enabled && isPayer));
+  check(settings.applePayEnabled === undefined || typeof settings.applePayEnabled === 'boolean');
   check(value.replayed === undefined || typeof value.replayed === 'boolean');
   check(expected && ['ride', 'food'].includes(expected.kind) && uuid(expected.targetId));
   let payment = null;
@@ -54,6 +67,7 @@ export function readCheckoutPaymentResponse(value, expected) {
       ...(p.refundAmountKobo === undefined ? {} : { refundAmountKobo: p.refundAmountKobo }) };
   }
   return { settings: { provider: 'paystack', mode: settings.mode, enabled: settings.enabled, walletStrategy: 'paystack_hosted',
-      walletCandidates: ['apple_pay','google_pay'], walletAvailability: 'provider_device_eligibility' }, payment, canStart, isPayer,
+      walletCandidates: ['apple_pay','google_pay'], walletAvailability: 'provider_device_eligibility',
+      ...(settings.enabled && settings.applePayEnabled === true ? {applePayEnabled:true} : {}) }, payment, canStart, isPayer,
     ...(value.replayed === undefined ? {} : { replayed: value.replayed }) };
 }

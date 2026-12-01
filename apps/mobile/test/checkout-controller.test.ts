@@ -34,6 +34,22 @@ test('checkout starts only after explicit consent, suppresses duplicate taps and
   wait.resolve(detail(payment)); await starting;
   assert.equal(c.checkoutUrl(), payment.checkoutUrl); assert.equal(c.snapshot().detail?.payment?.status, 'pending');
 });
+
+test('Apple Pay waits for merchant capability and retries the same method and booking reference', async () => {
+  const { f, c } = fixture(); c.activate(); await tick();
+  await c.act('start','apple_pay');
+  assert.equal(f.keys,0);
+  f.next = detail(); f.next.settings.applePayEnabled = true; await c.load();
+  f.command = async () => { throw new Error('Connection interrupted'); };
+  await c.act('start','apple_pay');
+  const [first] = f.calls.filter(call => call[0] === 'write');
+  assert.deepEqual(first, ['write','food',id(1),'start',0,'command-key-1','apple_pay']);
+  f.command = async () => detail(payment);
+  await c.retry();
+  assert.deepEqual(f.calls.at(-1),first);
+  assert.equal(c.checkoutUrl(),payment.checkoutUrl);
+  c.pause(); assert.equal(c.checkoutUrl(),null);
+});
 test('an interrupted write drops private links and retries the same action, version and key without another attempt', async () => {
   const { f, c } = fixture(); c.activate(); await tick();
   f.command = async () => { throw new Error('response lost'); };

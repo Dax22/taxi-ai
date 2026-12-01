@@ -291,8 +291,8 @@ export class MobileClient {
   async checkoutPayment(kind: CheckoutPaymentKind, targetId: string) {
     return readCheckoutPaymentResponse(await this.request(`/checkout-payments/${kind}/${targetId}`), { kind, targetId });
   }
-  async checkoutPaymentCommand(kind: CheckoutPaymentKind, targetId: string, action: 'start' | 'refresh', expectedVersion: number, key: string) {
-    return readCheckoutPaymentResponse(await this.request(`/checkout-payments/${kind}/${targetId}/${action}`, { expectedVersion }, key), { kind, targetId });
+  async checkoutPaymentCommand(kind: CheckoutPaymentKind, targetId: string, action: 'start' | 'refresh', expectedVersion: number, key: string, wallet?: 'apple_pay') {
+    return readCheckoutPaymentResponse(await this.request(`/checkout-payments/${kind}/${targetId}/${action}`, { expectedVersion, ...(wallet ? {wallet} : {}) }, key), { kind, targetId });
   }
   async receipt(id: string) { return readReceipt(await this.request(`/payments/rides/${id}/receipt`)); }
   async paymentCommand(id: string, action: 'start' | 'simulate', expectedVersion: number, key: string, attemptId?: string, outcome?: 'success' | 'failure') {

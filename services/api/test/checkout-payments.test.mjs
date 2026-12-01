@@ -24,6 +24,7 @@ async function fixture(t,options={}) {
     onPaid:record=>apply(record),provider:{mode:options.mode??'test',initialize:async args=>{assert.equal(inTransaction,0,'initialize outside transaction');initializeCalls++;return initialize(args);},verify:async reference=>{assert.equal(inTransaction,0,'verify outside transaction');verifyCalls++;return verify(reference);}},
     unitOfWork:run=>db.transaction(async()=>{inTransaction++;try{return await run();}finally{inTransaction--;}}),
     tokens:{id:randomUUID,digest:value=>createHash('sha256').update(value).digest('hex')},audit:{record:async()=>{}},clock:()=>now,enabled:options.enabled??true};
+  deps.provider.applePayEnabled = options.applePayEnabled === true;
   let service=createCheckoutPaymentsService(deps);
   return {db,raw,repository,customer,driver,stranger,context,targetId,kind,deps,users,get service(){return service;},
     get now(){return now;},advance:n=>{now+=n;},get initializeCalls(){return initializeCalls;},get verifyCalls(){return verifyCalls;},
@@ -40,6 +41,28 @@ test('Paystack test checkout is disabled by default and leaves legacy simulation
   await assert.rejects(()=>f.command('start',0),{code:'FORBIDDEN'});assert.equal(f.initializeCalls,0);
   f.restart(true);f.context.paymentMode='simulation';assert.equal((await f.get()).settings.enabled,false);
   await assert.rejects(()=>f.command('start',0),{code:'FORBIDDEN'});assert.equal(f.initializeCalls,0);
+});
+
+test('wallet selection is payer-only, keeps one provider transaction and distinguishes idempotency keys by method', async t => {
+  const f = await fixture(t, {applePayEnabled:true}), key = randomUUID();
+  const request = {data:{expectedVersion:0,wallet:'apple_pay'}};
+  const calls = [];
+  f.setInitialize(async args => {
+    calls.push(args);
+    return {reference:args.reference, checkoutUrl:'https://checkout.paystack.com/one-wallet-session'};
+  });
+  assert.equal((await f.get()).settings.applePayEnabled, true);
+  await assert.rejects(f.command('start',0,randomUUID(),{...request,userId:f.driver.id}),{code:'FORBIDDEN'});
+  const first = await f.command('start',0,key,request);
+  assert.equal(calls[0].wallet,'apple_pay');
+  assert.equal(calls[0].amountKobo,470001);
+  assert.equal((await f.command('start',0,key,request)).payment.reference, first.payment.reference);
+  await assert.rejects(f.command('start',0,key),{code:'KEY_REUSED'});
+  await assert.rejects(f.command('start',first.payment.version,randomUUID(),{data:{expectedVersion:first.payment.version,wallet:'apple_pay'}}),{code:'PAYMENT_NOT_READY'});
+  assert.equal(calls.length,1);
+  const disabled = await fixture(t);
+  await assert.rejects(disabled.command('start',0,randomUUID(),request),{code:'PAYMENT_NOT_READY'});
+  assert.equal(disabled.initializeCalls,0);
 });
 
 test('server-owned amount, stable retry references, verified settlement and participant redaction work together',async t=>{

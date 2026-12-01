@@ -19,5 +19,6 @@ export function createPaystackConfig(env = {}, runtime = { mode: 'local', port: 
     throw new Error('Paystack checkout requires the application HTTPS origin, or localhost in local development.');
   }
   const enabled = provider === `paystack_${keyMode}`;
-  return Object.freeze({ enabled, configured: true, mode: keyMode, secretKey, callbackUrl: `${url.origin}/payment-return`, wallets: ['apple_pay','google_pay'] });
+  const applePayEnabled = enabled && env.TAXI_AI_PAYSTACK_APPLE_PAY_ENABLED === 'true';
+  return Object.freeze({ enabled, configured: true, mode: keyMode, secretKey, callbackUrl: `${url.origin}/payment-return`, wallets: ['apple_pay','google_pay'], applePayEnabled });
 }

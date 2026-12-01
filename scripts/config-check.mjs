@@ -40,6 +40,6 @@ try {
   console.log(`Driver face comparison: ${driverFace.provider}; this does not validate credentials, licence records or liveness.`);
   console.log(`Ride matching: ${dispatch.mode}; pickup road estimates ${maps.mode === 'off' ? 'unavailable (distance fallback)' : 'use the configured router'}.`);
   console.log(`Passenger ride requests: ${ridePilot.paused ? 'paused' : ridePilot.coverageMode === 'nigeria' ? 'Nigeria coverage enabled; available drivers still required' : ridePilot.bounds ? 'within configured pilot area' : 'local development only'}.`);
-  console.log(`Payments: ${paystack.enabled ? 'Paystack test checkout; live money disabled' : 'Paystack off'}.`);
+  console.log(`Payments: ${paystack.enabled ? `Paystack ${paystack.mode} checkout. Apple Pay ${paystack.applePayEnabled ? 'enabled' : 'off'}` : 'Paystack off'}.`);
   console.log('This checks configuration only, not TLS, network providers, disk persistence or a deployed server.');
 } catch (error) { console.error(error.message); process.exitCode = 1; }
